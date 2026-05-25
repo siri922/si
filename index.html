@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Language Lab — Interactive 3D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    cursor: crosshair;
+  }
+
+  #canvas-container { position: fixed; inset: 0; }
+
+  /* HUD */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 14px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(180deg, rgba(0,10,20,0.9) 0%, transparent 100%);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #hud-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: #00f5c8;
+    text-shadow: 0 0 12px #00f5c840;
+  }
+
+  #hud-subtitle {
+    font-size: 9px;
+    color: #005c49;
+    letter-spacing: 3px;
+    margin-top: 2px;
+  }
+
+  #hud-coords {
+    font-size: 10px;
+    color: #00f5c870;
+    letter-spacing: 2px;
+    text-align: right;
+  }
+
+  /* Controls overlay */
+  #controls-hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .key-hint {
+    background: rgba(0,245,200,0.08);
+    border: 1px solid rgba(0,245,200,0.2);
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 10px;
+    color: #00f5c880;
+    letter-spacing: 2px;
+  }
+
+  .key-hint span {
+    color: #00f5c8;
+    font-weight: bold;
+  }
+
+  /* Image Upload Panel */
+  #upload-panel {
+    position: fixed;
+    top: 50%;
+    right: -340px;
+    transform: translateY(-50%);
+    width: 320px;
+    background: rgba(0, 8, 16, 0.97);
+    border: 1px solid #00f5c830;
+    border-right: none;
+    border-radius: 12px 0 0 12px;
+    padding: 24px;
+    z-index: 20;
+    transition: right 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+    box-shadow: -8px 0 40px rgba(0,245,200,0.05);
+  }
+
+  #upload-panel.open { right: 0; }
+
+  #panel-toggle {
+    position: fixed;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 80px;
+    background: rgba(0,245,200,0.1);
+    border: 1px solid #00f5c830;
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+    cursor: pointer;
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: #00f5c8;
+    transition: all 0.3s;
+    writing-mode: vertical-rl;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+
+  #panel-toggle:hover { background: rgba(0,245,200,0.2); }
+
+  #panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    color: #00f5c8;
+    letter-spacing: 4px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #00f5c820;
+  }
+
+  .panel-section {
+    margin-bottom: 20px;
+  }
+
+  .panel-label {
+    font-size: 9px;
+    color: #00f5c860;
+    letter-spacing: 3px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .upload-zone {
+    border: 2px dashed #00f5c830;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    background: rgba(0,245,200,0.02);
+    position: relative;
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: #00f5c8;
+    background: rgba(0,245,200,0.06);
+  }
+
+  .upload-zone input[type=file] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    font-size: 28px;
+    margin-bottom: 8px;
+    opacity: 0.6;
+  }
+
+  .upload-text {
+    font-size: 10px;
+    color: #00f5c860;
+    letter-spacing: 1px;
+    line-height: 1.6;
+  }
+
+  #preview-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 12px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  #preview-grid::-webkit-scrollbar { width: 3px; }
+  #preview-grid::-webkit-scrollbar-thumb { background: #00f5c830; }
+
+  .preview-thumb {
+    aspect-ratio: 1;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid #00f5c820;
+    cursor: pointer;
+    position: relative;
+    transition: all 0.2s;
+  }
+
+  .preview-thumb:hover { border-color: #00f5c8; transform: scale(1.05); }
+
+  .preview-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .preview-thumb .place-label {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.7);
+    font-size: 7px;
+    color: #00f5c870;
+    text-align: center;
+    padding: 2px;
+    letter-spacing: 1px;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 10px;
+    background: rgba(0,245,200,0.1);
+    border: 1px solid #00f5c840;
+    border-radius: 6px;
+    color: #00f5c8;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+
+  .btn:hover { background: rgba(0,245,200,0.2); border-color: #00f5c8; }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .select-input {
+    width: 100%;
+    padding: 8px 10px;
+    background: rgba(0,245,200,0.05);
+    border: 1px solid #00f5c830;
+    border-radius: 6px;
+    color: #00f5c8;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .select-input option { background: #000c18; color: #00f5c8; }
+
+  /* Interact prompt */
+  #interact-prompt {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,245,200,0.1);
+    border: 1px solid #00f5c840;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 11px;
+    color: #00f5c8;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  #interact-prompt.visible { opacity: 1; }
+
+  /* Scanlines effect */
+  #scanlines {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+  }
+
+  /* Vignette */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.7) 100%);
+  }
+
+  /* Status log */
+  #status-log {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    font-size: 9px;
+    color: #00f5c840;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div>
+    <div id="hud-title">ENGLISH LANGUAGE LAB</div>
+    <div id="hud-subtitle">INTERACTIVE 3D ENVIRONMENT v1.0</div>
+  </div>
+  <div id="hud-coords">
+    X: <span id="pos-x">0.0</span> &nbsp;
+    Z: <span id="pos-z">0.0</span> &nbsp;
+    DIR: <span id="pos-dir">N</span>
+  </div>
+</div>
+
+<!-- Controls -->
+<div id="controls-hint">
+  <div class="key-hint"><span>W A S D</span> MOVE</div>
+  <div class="key-hint"><span>MOUSE</span> LOOK</div>
+  <div class="key-hint"><span>CLICK</span> INTERACT</div>
+  <div class="key-hint"><span>ESC</span> UNLOCK</div>
+</div>
+
+<!-- Interact prompt -->
+<div id="interact-prompt">[ E ] — INTERACT</div>
+
+<!-- Status log -->
+<div id="status-log">
+  <div>SYS: LAB ONLINE</div>
+  <div id="log-line">AWAITING INPUT...</div>
+</div>
+
+<!-- Upload Panel Toggle -->
+<div id="panel-toggle" onclick="togglePanel()">📁 MEDIA</div>
+
+<!-- Upload Panel -->
+<div id="upload-panel">
+  <div id="panel-title">⬡ MEDIA PANEL</div>
+
+  <div class="panel-section">
+    <div class="panel-label">Upload Image</div>
+    <div class="upload-zone" id="drop-zone">
+      <input type="file" accept="image/*" multiple id="file-input">
+      <div class="upload-icon">🖼</div>
+      <div class="upload-text">DROP IMAGE HERE<br>or click to browse<br><small style="opacity:0.5">PNG / JPG / GIF / WEBP</small></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-label">Place On</div>
+    <select class="select-input" id="place-select">
+      <option value="board">📋 Whiteboard</option>
+      <option value="screen1">🖥 Monitor 1</option>
+      <option value="screen2">🖥 Monitor 2</option>
+      <option value="poster1">📌 Poster Left</option>
+      <option value="poster2">📌 Poster Right</option>
+      <option value="poster3">📌 Poster Back</option>
+      <option value="poster4">📌 Poster Front</option>
+    </select>
+  </div>
+
+  <div class="panel-section">
+    <div class="panel-label">Uploaded Images</div>
+    <div id="preview-grid"></div>
+  </div>
+
+  <button class="btn" id="clear-btn" onclick="clearImages()" disabled>⟳ CLEAR ALL</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  SCENE SETUP
+// ─────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020810);
+scene.fog = new THREE.FogExp2(0x020810, 0.055);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.7, 3);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+// ─────────────────────────────────────────────
+//  CANVAS TEXTURE FACTORY
+// ─────────────────────────────────────────────
+function makeCanvasTexture(w, h, fn) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  fn(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  return { texture: t, canvas: c, ctx: c.getContext('2d') };
+}
+
+// Floor texture — grid tiles
+const { texture: floorTex } = makeCanvasTexture(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#050d18';
+  ctx.fillRect(0, 0, w, h);
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#060f1c');
+  g.addColorStop(1, '#030a12');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  // grid
+  ctx.strokeStyle = '#00f5c815';
+  ctx.lineWidth = 1;
+  const s = 64;
+  for (let x = 0; x <= w; x += s) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y <= h; y += s) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  // accent dots
+  ctx.fillStyle = '#00f5c825';
+  for (let x = 0; x <= w; x += s)
+    for (let y = 0; y <= h; y += s) { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); }
+});
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+floorTex.repeat.set(6, 6);
+
+// Ceiling texture
+const { texture: ceilTex } = makeCanvasTexture(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#040c14';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#00f5c810';
+  ctx.lineWidth = 1;
+  const s = 128;
+  for (let x = 0; x <= w; x += s) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y <= h; y += s) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+});
+ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
+ceilTex.repeat.set(3, 3);
+
+// Wall texture
+const { texture: wallTex } = makeCanvasTexture(1024, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#050e1a';
+  ctx.fillRect(0, 0, w, h);
+  // subtle noise
+  for (let i = 0; i < 800; i++) {
+    ctx.fillStyle = `rgba(0,245,200,${Math.random() * 0.015})`;
+    ctx.fillRect(Math.random() * w, Math.random() * h, Math.random() * 3 + 1, Math.random() * 3 + 1);
+  }
+  // horizontal accent line
+  ctx.strokeStyle = '#00f5c818';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, h * 0.15); ctx.lineTo(w, h * 0.15); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, h * 0.85); ctx.lineTo(w, h * 0.85); ctx.stroke();
+});
+wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+wallTex.repeat.set(2, 1);
+
+// ─────────────────────────────────────────────
+//  ROOM
+// ─────────────────────────────────────────────
+const RW = 14, RH = 4, RL = 14;
+
+function makeMat(tex, rough = 0.85, metal = 0.1, color = 0xffffff) {
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: metal, color });
+}
+
+// Floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RL), makeMat(floorTex, 0.9, 0.1));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Ceiling
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(RW, RL), makeMat(ceilTex, 1, 0));
+ceiling.rotation.x = Math.PI / 2;
+ceiling.position.y = RH;
+scene.add(ceiling);
+
+// Walls
+const wallMat = makeMat(wallTex, 0.95, 0.05);
+function addWall(w, h, rx, ry, rz, px, py, pz) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat.clone());
+  m.rotation.set(rx, ry, rz);
+  m.position.set(px, py, pz);
+  m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+addWall(RW, RH, 0, 0, 0, 0, RH / 2, -RL / 2);           // back
+addWall(RW, RH, 0, Math.PI, 0, 0, RH / 2, RL / 2);       // front
+addWall(RL, RH, 0, Math.PI / 2, 0, -RW / 2, RH / 2, 0);  // left
+addWall(RL, RH, 0, -Math.PI / 2, 0, RW / 2, RH / 2, 0);  // right
+
+// ─────────────────────────────────────────────
+//  LIGHTING
+// ─────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x0a1628, 1.5);
+scene.add(ambient);
+
+// Ceiling fluorescent lights
+const lightPositions = [[-3,3.8,-3],[3,3.8,-3],[-3,3.8,3],[3,3.8,3],[0,3.8,0]];
+lightPositions.forEach(([x,y,z]) => {
+  const pt = new THREE.PointLight(0x80ffee, 0.6, 8);
+  pt.position.set(x, y, z);
+  pt.castShadow = true;
+  scene.add(pt);
+  // Lamp geometry
+  const lamp = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.04, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0xaaffee, emissive: 0x00ffcc, emissiveIntensity: 0.8, roughness: 0.3 })
+  );
+  lamp.position.set(x, 3.92, z);
+  scene.add(lamp);
+});
+
+// Accent glow on floor
+const floorGlow = new THREE.PointLight(0x00f5c8, 0.3, 6);
+floorGlow.position.set(0, 0.3, 0);
+scene.add(floorGlow);
+
+// ─────────────────────────────────────────────
+//  CANVAS TEXTURE HELPERS FOR SURFACES
+// ─────────────────────────────────────────────
+function makeTextCanvasTexture(lines, bg = '#030f1e', accent = '#00f5c8', w = 1024, h = 512) {
+  const { texture, canvas, ctx } = makeCanvasTexture(w, h, (c, W, H) => {
+    c.fillStyle = bg;
+    c.fillRect(0, 0, W, H);
+    c.strokeStyle = accent + '40';
+    c.lineWidth = 3;
+    c.strokeRect(6, 6, W - 12, H - 12);
+    c.strokeStyle = accent + '20';
+    c.lineWidth = 1;
+    c.strokeRect(14, 14, W - 28, H - 28);
+  });
+  const ctx2 = canvas.getContext('2d');
+  lines.forEach(([text, y, size, color, font]) => {
+    ctx2.font = `${font || 'bold'} ${size}px ${font?.includes('mono') ? 'monospace' : 'sans-serif'}`;
+    ctx2.fillStyle = color || accent;
+    ctx2.textAlign = 'center';
+    ctx2.fillText(text, w / 2, y);
+  });
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// ─────────────────────────────────────────────
+//  WHITEBOARD
+// ─────────────────────────────────────────────
+const boardCanvas = document.createElement('canvas');
+boardCanvas.width = 1024; boardCanvas.height = 512;
+const boardCtx = boardCanvas.getContext('2d');
+function redrawBoard(imageSrc) {
+  boardCtx.fillStyle = '#f8fff9';
+  boardCtx.fillRect(0, 0, 1024, 512);
+  // grid lines
+  boardCtx.strokeStyle = '#c8f0e830';
+  boardCtx.lineWidth = 1;
+  for (let y = 60; y < 512; y += 40) { boardCtx.beginPath(); boardCtx.moveTo(20, y); boardCtx.lineTo(1004, y); boardCtx.stroke(); }
+  if (imageSrc) {
+    const img = new Image();
+    img.onload = () => {
+      boardCtx.drawImage(img, 30, 30, 964, 452);
+      boardTex.needsUpdate = true;
+    };
+    img.src = imageSrc;
+  } else {
+    // Default content
+    boardCtx.fillStyle = '#1a5c4a';
+    boardCtx.font = 'bold 52px sans-serif';
+    boardCtx.textAlign = 'center';
+    boardCtx.fillText('WELCOME TO ENGLISH LAB', 512, 100);
+    boardCtx.font = '34px monospace';
+    boardCtx.fillStyle = '#2a7c6a';
+    boardCtx.fillText('Today\'s Vocabulary', 512, 175);
+    const words = [
+      ['Eloquent', '(adj) — fluent and persuasive in speech'],
+      ['Syntax', '(n) — arrangement of words in a sentence'],
+      ['Pragmatic', '(adj) — dealing with things sensibly'],
+      ['Discourse', '(n) — written or spoken communication'],
+    ];
+    words.forEach(([w, def], i) => {
+      boardCtx.font = 'bold 28px sans-serif';
+      boardCtx.fillStyle = '#0a3c2a';
+      boardCtx.textAlign = 'left';
+      boardCtx.fillText('• ' + w + ':', 60, 240 + i * 60);
+      boardCtx.font = '22px monospace';
+      boardCtx.fillStyle = '#2a5c4a';
+      boardCtx.fillText(def, 320, 240 + i * 60);
+    });
+  }
+  boardTex.needsUpdate = true;
+}
+const boardTex = new THREE.CanvasTexture(boardCanvas);
+redrawBoard(null);
+
+const boardMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(5.5, 2.6),
+  new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.6, metalness: 0 })
+);
+boardMesh.position.set(0, 2.3, -RL / 2 + 0.02);
+boardMesh.userData = { type: 'board', name: 'Whiteboard' };
+scene.add(boardMesh);
+
+// Board frame
+const frameM = new THREE.MeshStandardMaterial({ color: 0x223322, roughness: 0.6, metalness: 0.4 });
+[[-2.85,0,0],[2.85,0,0],[0,1.38,0],[0,-1.38,0]].forEach(([x,y,z]) => {
+  const isH = Math.abs(y) > 0;
+  const f = new THREE.Mesh(new THREE.BoxGeometry(isH?5.7:0.08, isH?0.08:2.76, 0.06), frameM);
+  f.position.set(x, y + 2.3, -RL / 2 + 0.04);
+  scene.add(f);
+});
+
+// ─────────────────────────────────────────────
+//  DESKS (student workstations)
+// ─────────────────────────────────────────────
+const deskMat = new THREE.MeshStandardMaterial({ color: 0x0d2235, roughness: 0.6, metalness: 0.3 });
+const legMat = new THREE.MeshStandardMaterial({ color: 0x1a3348, roughness: 0.4, metalness: 0.7 });
+
+function makeDesk(x, z) {
+  const g = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.8), deskMat);
+  top.position.y = 0.75; top.castShadow = true; top.receiveShadow = true;
+  g.add(top);
+  [[-0.7, -0.3], [0.7, -0.3], [-0.7, 0.3], [0.7, 0.3]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.75, 0.06), legMat);
+    leg.position.set(lx, 0.375, lz);
+    leg.castShadow = true;
+    g.add(leg);
+  });
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return g;
+}
+
+const deskPositions = [
+  [-3, -3], [0, -3], [3, -3],
+  [-3,  0], [0,  0], [3,  0],
+  [-3,  3], [0,  3], [3,  3],
+];
+deskPositions.forEach(([x, z]) => makeDesk(x, z));
+
+// ─────────────────────────────────────────────
+//  MONITORS on desks
+// ─────────────────────────────────────────────
+const screenCanvases = {};
+
+function makeMonitorTexture(key, label) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 320;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000c18';
+  ctx.fillRect(0, 0, 512, 320);
+  // scanlines
+  for (let y = 0; y < 320; y += 4) {
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.fillRect(0, y, 512, 2);
+  }
+  ctx.strokeStyle = '#00f5c820';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(4, 4, 504, 312);
+  ctx.font = 'bold 20px monospace';
+  ctx.fillStyle = '#00f5c8';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, 256, 45);
+  ctx.font = '13px monospace';
+  ctx.fillStyle = '#00f5c870';
+  const lines = key === 'screen1'
+    ? ['> grammar_check.exe', '> Running sentence parser...', '> Syntax: VALID ✓', '> Tense: Present Perfect', '> Subject-Verb: AGREE ✓', '', '> Type your sentence:_']
+    : ['> vocabulary.db', '> Loading wordbank...', '> [████████░░] 82%', '', '> Word of the Day:', '> PERSPICACIOUS', '> (adj) having a ready insight'];
+  lines.forEach((l, i) => {
+    ctx.fillStyle = i === 0 ? '#00f5c8' : (i < 3 ? '#00e0b0' : '#00f5c850');
+    ctx.textAlign = 'left';
+    ctx.fillText(l, 24, 80 + i * 22);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  screenCanvases[key] = { canvas: c, ctx, texture: tex };
+  return tex;
+}
+
+function makeMonitor(x, z, key, label) {
+  const g = new THREE.Group();
+  const screenTex = makeMonitorTexture(key, label);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.56),
+    new THREE.MeshStandardMaterial({ map: screenTex, emissive: 0x002211, emissiveIntensity: 0.3, roughness: 0.3 })
+  );
+  screen.position.set(0, 0.27, 0);
+  screen.userData = { type: key, name: label };
+  g.add(screen);
+
+  const bezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.96, 0.62, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x0a1a28, roughness: 0.7, metalness: 0.5 })
+  );
+  bezel.position.set(0, 0.27, -0.02);
+  g.add(bezel);
+
+  const stand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.2, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x1a3348, roughness: 0.5, metalness: 0.8 })
+  );
+  stand.position.set(0, -0.04, 0);
+  g.add(stand);
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.02, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0x1a3348, roughness: 0.5, metalness: 0.8 })
+  );
+  base.position.set(0, -0.14, 0);
+  g.add(base);
+
+  g.position.set(x, 0.89, z);
+  scene.add(g);
+  return screen;
+}
+
+const monitor1 = makeMonitor(-3, -3, 'screen1', 'GRAMMAR ANALYZER');
+const monitor2 = makeMonitor(3, -3, 'screen2', 'VOCABULARY DB');
+
+// ─────────────────────────────────────────────
+//  TEACHER'S DESK
+// ─────────────────────────────────────────────
+const tDesk = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 1.2), deskMat);
+tDesk.position.set(0, 0.88, -RL / 2 + 1.4);
+tDesk.castShadow = true; tDesk.receiveShadow = true;
+scene.add(tDesk);
+[[-1.3, -0.5], [1.3, -0.5], [-1.3, 0.5], [1.3, 0.5]].forEach(([lx, lz]) => {
+  const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.88, 0.08), legMat);
+  l.position.set(lx, 0.44, -RL / 2 + 1.4 + lz);
+  scene.add(l);
+});
+
+// Teacher's monitor (big)
+const teacherScreenCanvas = document.createElement('canvas');
+teacherScreenCanvas.width = 1024; teacherScreenCanvas.height = 640;
+const tsCtx = teacherScreenCanvas.getContext('2d');
+function redrawTeacherScreen(imgSrc) {
+  tsCtx.fillStyle = '#000c18';
+  tsCtx.fillRect(0, 0, 1024, 640);
+  for (let y = 0; y < 640; y += 4) { tsCtx.fillStyle = 'rgba(0,0,0,0.1)'; tsCtx.fillRect(0, y, 1024, 2); }
+  tsCtx.strokeStyle = '#00f5c830'; tsCtx.lineWidth = 3; tsCtx.strokeRect(6, 6, 1012, 628);
+  if (imgSrc) {
+    const img = new Image();
+    img.onload = () => { tsCtx.drawImage(img, 20, 20, 984, 600); teacherScreenTex.needsUpdate = true; };
+    img.src = imgSrc;
+  } else {
+    tsCtx.font = 'bold 40px monospace';
+    tsCtx.fillStyle = '#00f5c8';
+    tsCtx.textAlign = 'center';
+    tsCtx.fillText('ENGLISH LAB — TEACHER CONSOLE', 512, 70);
+    tsCtx.font = '22px monospace';
+    tsCtx.fillStyle = '#00e0b0';
+    tsCtx.fillText('Today\'s Lesson Plan', 512, 120);
+    const plan = [
+      '08:00 — Warm-up: Conversation Starters',
+      '08:20 — Grammar: Present Perfect Tense',
+      '08:50 — Vocabulary: Academic Word List',
+      '09:15 — Listening: TED Talk Analysis',
+      '09:40 — Speaking: Group Discussion',
+      '10:00 — Writing: Summary Paragraph',
+    ];
+    plan.forEach((p, i) => {
+      tsCtx.font = '18px monospace';
+      tsCtx.fillStyle = i === 0 ? '#00f5c8' : '#00f5c870';
+      tsCtx.textAlign = 'left';
+      tsCtx.fillText(p, 80, 180 + i * 50);
+    });
+    tsCtx.font = 'bold 16px monospace';
+    tsCtx.fillStyle = '#00f5c840';
+    tsCtx.textAlign = 'center';
+    tsCtx.fillText('SYSTEM READY — UPLOAD MEDIA VIA PANEL →', 512, 590);
+  }
+  teacherScreenTex.needsUpdate = true;
+}
+const teacherScreenTex = new THREE.CanvasTexture(teacherScreenCanvas);
+redrawTeacherScreen(null);
+
+const teacherScreen = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.4, 0.88),
+  new THREE.MeshStandardMaterial({ map: teacherScreenTex, emissive: 0x001122, emissiveIntensity: 0.4, roughness: 0.2 })
+);
+teacherScreen.position.set(0, 1.7, -RL / 2 + 0.6);
+teacherScreen.userData = { type: 'screen1', name: 'Teacher Monitor' };
+scene.add(teacherScreen);
+
+const tBezel = new THREE.Mesh(
+  new THREE.BoxGeometry(1.46, 0.94, 0.04),
+  new THREE.MeshStandardMaterial({ color: 0x0a1a28, roughness: 0.7, metalness: 0.5 })
+);
+tBezel.position.set(0, 1.7, -RL / 2 + 0.58);
+scene.add(tBezel);
+
+// ─────────────────────────────────────────────
+//  POSTERS
+// ─────────────────────────────────────────────
+const posterData = [
+  { key: 'poster1', x: -RW/2+0.02, y: 2.2, z: -2, ry: Math.PI/2, label: 'TENSES CHART' },
+  { key: 'poster2', x:  RW/2-0.02, y: 2.2, z: -2, ry: -Math.PI/2, label: 'PRONUNCIATION' },
+  { key: 'poster3', x: -2, y: 2.2, z: -RL/2+0.02, ry: 0, label: 'GRAMMAR RULES' },
+  { key: 'poster4', x:  3, y: 2.2, z: -RL/2+0.02, ry: 0, label: 'VOCABULARY A-Z' },
+];
+
+const posterMeshes = {};
+
+function makePosterTexture(label, colorA, colorB) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 700;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 512, 700);
+  g.addColorStop(0, colorA); g.addColorStop(1, colorB);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 700);
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 492, 680);
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, 256, 70);
+  ctx.font = '18px monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  if (label === 'TENSES CHART') {
+    const tenses = ['Simple Present','Present Continuous','Present Perfect','Simple Past','Past Continuous','Past Perfect','Simple Future','Future Continuous'];
+    tenses.forEach((t, i) => {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.6)';
+      ctx.fillText('▸ ' + t, 256, 130 + i * 60);
+    });
+  } else if (label === 'PRONUNCIATION') {
+    const sounds = ['/ æ / — cat, bag, hat','/ ɪ / — sit, big, tip','/ ʌ / — cup, but, sun','/ ɒ / — hot, dog, box','/ uː / — food, blue, true','/ eɪ / — cake, make, late','/ aɪ / — five, nine, time'];
+    sounds.forEach((s, i) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '20px monospace';
+      ctx.fillText(s, 256, 130 + i * 72);
+    });
+  } else if (label === 'GRAMMAR RULES') {
+    ['S + V + O', 'Subject = Noun / Pronoun', 'Verb = Action / Linking', 'Use articles: a, an, the', 'Adjective before Noun', 'Adverb modifies Verb', 'Conjunction joins clauses'].forEach((r, i) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '22px sans-serif';
+      ctx.fillText(r, 256, 130 + i * 70);
+    });
+  } else {
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((l, i) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(l + ' —', 100 + (i % 2) * 250, 120 + Math.floor(i / 2) * 42);
+    });
+  }
+  ctx.font = '14px monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillText('ELL DEPT. • UPLOAD TO REPLACE', 256, 670);
+  return new THREE.CanvasTexture(c);
+}
+
+const posterColors = [
+  ['#0a2a4a', '#0d3a2a'],
+  ['#2a0a3a', '#1a2a0a'],
+  ['#1a0a2a', '#0a2a1a'],
+  ['#0a1a3a', '#2a1a0a'],
+];
+
+posterData.forEach((p, i) => {
+  const tex = makePosterTexture(p.label, posterColors[i][0], posterColors[i][1]);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, metalness: 0.1 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6), mat);
+  mesh.position.set(p.x, p.y, p.z);
+  mesh.rotation.y = p.ry;
+  mesh.userData = { type: p.key, name: p.label };
+  scene.add(mesh);
+  posterMeshes[p.key] = mesh;
+
+  // Frame
+  const fmat = new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.5, metalness: 0.6 });
+  [[-0.62,0,0],[0.62,0,0],[0,0.82,0],[0,-0.82,0]].forEach(([fx,fy,fz]) => {
+    const isH = Math.abs(fy) > 0;
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(isH?1.3:0.06, isH?0.06:1.68, 0.04), fmat);
+    fr.position.set(p.x + (p.ry === Math.PI/2 ? 0.02 : (p.ry === -Math.PI/2 ? -0.02 : fx)),
+                    p.y + fy,
+                    p.z + (p.ry !== 0 ? fz : (Math.abs(fx)>0 ? fx : fz)));
+    fr.rotation.y = p.ry;
+    scene.add(fr);
+  });
+});
+
+// ─────────────────────────────────────────────
+//  BOOKSHELF
+// ─────────────────────────────────────────────
+const shelfMat = new THREE.MeshStandardMaterial({ color: 0x0d2235, roughness: 0.7, metalness: 0.3 });
+const shelfG = new THREE.Group();
+// frame
+const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 0.06), shelfMat);
+shelfBack.position.set(0, 1.1, 0);
+shelfG.add(shelfBack);
+[0, 0.55, 1.1, 1.65, 2.2].forEach(y => {
+  const sh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.28), shelfMat);
+  sh.position.set(0, y, 0.11);
+  shelfG.add(sh);
+});
+// Books
+const bookColors = [0x8B2020, 0x205080, 0x206020, 0x806020, 0x602080, 0x208060, 0xAA4040, 0x4060AA];
+for (let row = 0; row < 4; row++) {
+  let bx = -1.1;
+  for (let b = 0; b < 8 + Math.floor(Math.random() * 4); b++) {
+    const bw = 0.1 + Math.random() * 0.12;
+    const bh = 0.3 + Math.random() * 0.18;
+    const book = new THREE.Mesh(
+      new THREE.BoxGeometry(bw, bh, 0.22),
+      new THREE.MeshStandardMaterial({ color: bookColors[(row * 8 + b) % bookColors.length], roughness: 0.9, metalness: 0.0 })
+    );
+    book.position.set(bx + bw / 2, 0.08 + row * 0.55 + bh / 2, 0.14);
+    bx += bw + 0.01;
+    if (bx > 1.1) break;
+    shelfG.add(book);
+  }
+}
+shelfG.position.set(RW / 2 - 1.35, 0, 3);
+shelfG.rotation.y = -Math.PI / 2;
+scene.add(shelfG);
+
+// ─────────────────────────────────────────────
+//  CHAIRS
+// ─────────────────────────────────────────────
+const chairMat = new THREE.MeshStandardMaterial({ color: 0x0a2030, roughness: 0.7, metalness: 0.4 });
+deskPositions.forEach(([x, z]) => {
+  const cg = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.5), chairMat);
+  seat.position.y = 0.46;
+  cg.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.04), chairMat);
+  back.position.set(0, 0.71, -0.23);
+  cg.add(back);
+  [[-0.21,-0.21],[0.21,-0.21],[-0.21,0.21],[0.21,0.21]].forEach(([lx,lz]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.46,8), chairMat);
+    leg.position.set(lx, 0.23, lz);
+    cg.add(leg);
+  });
+  cg.position.set(x, 0, z + 0.7);
+  scene.add(cg);
+});
+
+// ─────────────────────────────────────────────
+//  CEILING TRIM / ACCENT LINES
+// ─────────────────────────────────────────────
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x00f5c8, emissive: 0x00f5c8, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.8 });
+const accentH = 0.012;
+// Floor edge strips
+[
+  [RW, accentH, accentH, 0, 0.008, -RL/2, 0, 0],
+  [RW, accentH, accentH, 0, 0.008,  RL/2, 0, 0],
+  [accentH, accentH, RL, 0, 0.008, 0, 0, -RW/2],
+  [accentH, accentH, RL, 0, 0.008, 0, 0,  RW/2],
+].forEach(([w,h,d,rx,y,z,ry,x]) => {
+  const s = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), accentMat);
+  s.position.set(x||0, y, z);
+  scene.add(s);
+});
+
+// ─────────────────────────────────────────────
+//  INTERACTION SYSTEM
+// ─────────────────────────────────────────────
+const interactables = [boardMesh, monitor1, monitor2, teacherScreen, ...Object.values(posterMeshes)];
+
+let nearObject = null;
+const raycaster = new THREE.Raycaster();
+const center = new THREE.Vector2(0, 0);
+
+// ─────────────────────────────────────────────
+//  POINTER LOCK + CONTROLS
+// ─────────────────────────────────────────────
+let isLocked = false;
+let yaw = 0, pitch = 0;
+const keys = {};
+const velocity = new THREE.Vector3();
+const direction = new THREE.Vector3();
+
+renderer.domElement.addEventListener('click', () => {
+  if (!isLocked) renderer.domElement.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  isLocked = document.pointerLockElement === renderer.domElement;
+  document.getElementById('controls-hint').style.opacity = isLocked ? '0.4' : '1';
+});
+
+document.addEventListener('mousemove', e => {
+  if (!isLocked) return;
+  yaw   -= e.movementX * 0.002;
+  pitch -= e.movementY * 0.002;
+  pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch));
+});
+
+document.addEventListener('keydown', e => { keys[e.code] = true; });
+document.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'KeyE' && nearObject) {
+    const type = nearObject.userData.type;
+    const select = document.getElementById('place-select');
+    select.value = type;
+    openPanel();
+    setLog('TARGET: ' + nearObject.userData.name);
+  }
+});
+
+// ─────────────────────────────────────────────
+//  PANEL LOGIC
+// ─────────────────────────────────────────────
+let panelOpen = false;
+function togglePanel() { panelOpen ? closePanel() : openPanel(); }
+function openPanel()  { panelOpen = true;  document.getElementById('upload-panel').classList.add('open'); document.getElementById('panel-toggle').textContent = '✕'; }
+function closePanel() { panelOpen = false; document.getElementById('upload-panel').classList.remove('open'); document.getElementById('panel-toggle').textContent = '📁 MEDIA'; }
+
+const uploadedImages = {};
+
+document.getElementById('file-input').addEventListener('change', e => {
+  [...e.target.files].forEach(file => handleFile(file));
+  e.target.value = '';
+});
+
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+  [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach(handleFile);
+});
+
+function handleFile(file) {
+  if (!file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const src = ev.target.result;
+    const target = document.getElementById('place-select').value;
+    uploadedImages[target] = src;
+    applyImageToSurface(target, src);
+    addPreviewThumb(src, target);
+    document.getElementById('clear-btn').disabled = false;
+    setLog('IMG APPLIED → ' + target.toUpperCase());
+  };
+  reader.readAsDataURL(file);
+}
+
+function applyImageToSurface(target, src) {
+  const img = new Image();
+  img.onload = () => {
+    if (target === 'board') {
+      redrawBoard(src);
+    } else if (target === 'screen1' || target === 'screen2') {
+      const sd = screenCanvases[target];
+      if (sd) {
+        sd.ctx.drawImage(img, 0, 0, sd.canvas.width, sd.canvas.height);
+        sd.texture.needsUpdate = true;
+      }
+      // Also update teacher screen if screen1
+      if (target === 'screen1') redrawTeacherScreen(src);
+    } else if (posterMeshes[target]) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 700;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 512, 700);
+      ctx.drawImage(img, 0, 0, 512, 700);
+      const newTex = new THREE.CanvasTexture(c);
+      posterMeshes[target].material.map = newTex;
+      posterMeshes[target].material.needsUpdate = true;
+    }
+  };
+  img.src = src;
+}
+
+function addPreviewThumb(src, target) {
+  const grid = document.getElementById('preview-grid');
+  // Remove existing for same target
+  const existing = grid.querySelector(`[data-target="${target}"]`);
+  if (existing) existing.remove();
+
+  const div = document.createElement('div');
+  div.className = 'preview-thumb';
+  div.setAttribute('data-target', target);
+  div.innerHTML = `<img src="${src}"><div class="place-label">${target}</div>`;
+  div.onclick = () => {
+    document.getElementById('place-select').value = target;
+    applyImageToSurface(target, src);
+    setLog('REAPPLY → ' + target.toUpperCase());
+  };
+  grid.appendChild(div);
+}
+
+function clearImages() {
+  document.getElementById('preview-grid').innerHTML = '';
+  redrawBoard(null);
+  redrawTeacherScreen(null);
+  // Reset screens
+  ['screen1', 'screen2'].forEach(k => {
+    const sd = screenCanvases[k];
+    if (sd) {
+      sd.ctx.clearRect(0, 0, sd.canvas.width, sd.canvas.height);
+      sd.texture.needsUpdate = true;
+    }
+    // Re-init
+    makeMonitorTexture(k, k === 'screen1' ? 'GRAMMAR ANALYZER' : 'VOCABULARY DB');
+  });
+  document.getElementById('clear-btn').disabled = true;
+  setLog('ALL CLEARED');
+}
+
+function setLog(msg) {
+  document.getElementById('log-line').textContent = '> ' + msg;
+}
+
+// ─────────────────────────────────────────────
+//  ANIMATION LOOP
+// ─────────────────────────────────────────────
+const clock = new THREE.Clock();
+const SPEED = 4;
+const BOUND = { x: RW/2 - 0.5, z: RL/2 - 0.5 };
+let time = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  time += dt;
+
+  // Movement
+  if (isLocked) {
+    direction.set(0, 0, 0);
+    if (keys['KeyW'] || keys['ArrowUp'])    direction.z -= 1;
+    if (keys['KeyS'] || keys['ArrowDown'])  direction.z += 1;
+    if (keys['KeyA'] || keys['ArrowLeft'])  direction.x -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) direction.x += 1;
+    direction.normalize();
+
+    // Rotate direction by yaw
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const mx = direction.x * cos - direction.z * sin;
+    const mz = direction.x * sin + direction.z * cos;
+
+    camera.position.x = Math.max(-BOUND.x, Math.min(BOUND.x, camera.position.x + mx * SPEED * dt));
+    camera.position.z = Math.max(-BOUND.z, Math.min(BOUND.z, camera.position.z + mz * SPEED * dt));
+  }
+
+  // Camera rotation from pitch/yaw
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // Proximity check
+  raycaster.setFromCamera(center, camera);
+  const hits = raycaster.intersectObjects(interactables);
+  const prompt = document.getElementById('interact-prompt');
+  if (hits.length > 0 && hits[0].distance < 3.5) {
+    nearObject = hits[0].object;
+    prompt.classList.add('visible');
+    prompt.textContent = `[ E ] — ${nearObject.userData.name || 'INTERACT'}`;
+  } else {
+    nearObject = null;
+    prompt.classList.remove('visible');
+  }
+
+  // HUD update
+  const dirs = ['N','NE','E','SE','S','SW','W','NW'];
+  const dirIdx = Math.round(((yaw % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8;
+  document.getElementById('pos-x').textContent = camera.position.x.toFixed(1);
+  document.getElementById('pos-z').textContent = camera.position.z.toFixed(1);
+  document.getElementById('pos-dir').textContent = dirs[dirIdx];
+
+  // Animate floor glow
+  floorGlow.intensity = 0.2 + Math.sin(time * 1.5) * 0.1;
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+setLog('LAB INITIALIZED — CLICK TO ENTER');
+</script>
+</body>
+</html>
